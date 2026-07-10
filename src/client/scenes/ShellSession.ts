@@ -63,6 +63,7 @@ export class ShellSession extends Scene {
   }
 
   create(): void {
+    this.cameras.main.fadeIn(240, 26, 58, 66);
     playSoundtrack(this);
 
     const { width, height } = this.scale;

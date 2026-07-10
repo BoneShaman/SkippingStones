@@ -15,7 +15,7 @@ document.getElementById('docs-link')?.addEventListener('click', () => {
 function init() {
   const name = context.username ?? 'friend';
   titleElement.textContent = 'Skipping Stones';
-  blurbElement.textContent = `${name} — the paint studio is open. Drop into today’s session.`;
+  blurbElement.textContent = `${name} — paint, shells, and a quiet walk. The centre is open.`;
 }
 
 init();

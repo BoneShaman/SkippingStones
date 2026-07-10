@@ -2,6 +2,7 @@ import { Scene } from 'phaser';
 import type { CentreState, TripReport } from '../../shared/api';
 import { DOSE_LABELS, MOTIF_LABELS } from '../../shared/protocol';
 import { isDemoMode } from '../api/centreClient';
+import { playSettleChime } from '../audio/soundtrack';
 import { makeButton, paletteFor } from '../game/theme';
 import {
   buildTripCardModel,
@@ -36,6 +37,9 @@ export class SessionReport extends Scene {
   }
 
   create(): void {
+    this.cameras.main.fadeIn(260, 26, 58, 66);
+    playSettleChime(this, this.report.harmony);
+
     const { width, height } = this.scale;
     this.cameras.resize(width, height);
 

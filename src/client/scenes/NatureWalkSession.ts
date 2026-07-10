@@ -68,6 +68,7 @@ export class NatureWalkSession extends Scene {
   }
 
   create(): void {
+    this.cameras.main.fadeIn(240, 26, 58, 66);
     playSoundtrack(this);
 
     const { width, height } = this.scale;
@@ -90,6 +91,17 @@ export class NatureWalkSession extends Scene {
     this.pollenGfx = this.add.graphics().setDepth(2);
 
     const start = this.path[0]!;
+    const end = this.path[this.path.length - 1]!;
+
+    // Destination hush — soft marker at path end
+    this.add
+      .circle(end.x, end.y, 18, pal.path, 0.2)
+      .setStrokeStyle(2, pal.accent, 0.35)
+      .setDepth(3);
+    this.add
+      .circle(end.x, end.y, 6, pal.accent, 0.55)
+      .setDepth(3);
+
     this.glow = this.add
       .circle(start.x, start.y, 28, pal.path, 0.15)
       .setDepth(4);
