@@ -2,6 +2,7 @@ import { Scene, GameObjects } from 'phaser';
 import type { CentreState } from '../../shared/api';
 import { DOSE_LABELS } from '../../shared/protocol';
 import { castVote, fetchCentre, isDemoMode } from '../api/centreClient';
+import { isChillhopOn, setChillhopEnabled, startChillhop } from '../audio/chillhop';
 import { makeButton, paletteFor, protocolBlurb } from '../game/theme';
 
 export class Hub extends Scene {
@@ -144,29 +145,47 @@ export class Hub extends Scene {
     // Operator: enter a treatment room
     makeButton(
       this,
-      width / 2 - 110,
-      height * 0.5,
-      'Paint studio',
-      `#${pal.accent.toString(16).padStart(6, '0')}`,
-      () => {
-        this.scene.start('PaintSession', { centre: this.centre });
-      }
-    );
-
-    makeButton(
-      this,
       width / 2 + 110,
       height * 0.5,
       'Shell shore',
       `#${pal.path.toString(16).padStart(6, '0')}`,
       () => {
+        void startChillhop();
         this.scene.start('ShellSession', { centre: this.centre });
       }
     );
 
+    makeButton(
+      this,
+      width / 2 - 110,
+      height * 0.5,
+      'Paint studio',
+      `#${pal.accent.toString(16).padStart(6, '0')}`,
+      () => {
+        void startChillhop();
+        this.scene.start('PaintSession', { centre: this.centre });
+      }
+    );
+
+    const soundLabel = isChillhopOn() ? 'Chillhop · on' : 'Chillhop · off';
+    const soundBtn = makeButton(
+      this,
+      width / 2,
+      height * 0.565,
+      soundLabel,
+      `#${pal.soft.toString(16).padStart(6, '0')}`,
+      () => {
+        const next = !isChillhopOn();
+        void setChillhopEnabled(next).then((on) => {
+          soundBtn.setText(on ? 'Chillhop · on' : 'Chillhop · off');
+        });
+      }
+    );
+    soundBtn.setStyle({ fontSize: '14px', padding: { x: 12, y: 8 } });
+
     // Vote strip — optional seasoning
     this.add
-      .text(width / 2, height * 0.6, 'Next protocol (optional vote)', {
+      .text(width / 2, height * 0.62, 'Next protocol (optional vote)', {
         fontFamily: 'Nunito, system-ui, sans-serif',
         fontSize: '13px',
         color: `#${pal.muted.toString(16).padStart(6, '0')}`,

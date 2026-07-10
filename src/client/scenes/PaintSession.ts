@@ -1,6 +1,7 @@
 import { Scene, GameObjects, Input } from 'phaser';
 import type { CentreState } from '../../shared/api';
 import { DOSE_LABELS, MOTIF_LABELS } from '../../shared/protocol';
+import { startChillhop } from '../audio/chillhop';
 import { submitSession } from '../api/centreClient';
 import {
   buildPathway,
@@ -75,6 +76,8 @@ export class PaintSession extends Scene {
   }
 
   create(): void {
+    void startChillhop();
+
     const { width, height } = this.scale;
     this.cameras.resize(width, height);
     this.uiBottom = height - 90;
