@@ -1,7 +1,10 @@
-import { Scene, GameObjects, Geom, Math as PhaserMath, Input } from 'phaser';
+import { Scene, GameObjects, Math as PhaserMath, Input } from 'phaser';
 import type { CentreState } from '../../shared/api';
 import { DOSE_LABELS, MOTIF_LABELS } from '../../shared/protocol';
-import { softBlip, startChillhop } from '../audio/chillhop';
+import {
+  playSoundtrack,
+  softUiBlip,
+} from '../audio/soundtrack';
 import { submitSession } from '../api/centreClient';
 import { makeButton, mulberry32, paletteFor } from '../game/theme';
 
@@ -9,35 +12,22 @@ type ShellData = {
   centre: CentreState;
 };
 
-type ShellKind = {
-  id: number;
-  color: number;
-  shape: 'round' | 'oval' | 'fan' | 'stone';
-};
-
 type ShellSprite = {
   kindId: number;
   color: number;
-  container: GameObjects.Container;
+  body: GameObjects.Arc;
   shadow: GameObjects.Ellipse;
   matched: boolean;
   homeX: number;
   homeY: number;
-  dragging: boolean;
-  /** Smooth follow targets while dragging */
-  targetX: number;
-  targetY: number;
-  velX: number;
-  velY: number;
 };
 
-const MATCH_RADIUS = 56;
+const MATCH_RADIUS = 58;
 const UI_BOTTOM = 90;
 
 export class ShellSession extends Scene {
   private centre!: CentreState;
   private shells: ShellSprite[] = [];
-  private dragging: ShellSprite | null = null;
   private fxGfx!: GameObjects.Graphics;
   private hud!: GameObjects.Text;
   private lockText!: GameObjects.Text;
@@ -52,6 +42,7 @@ export class ShellSession extends Scene {
   private busy = false;
   private playTop = 100;
   private playBottom = 0;
+  private active: ShellSprite | null = null;
 
   constructor() {
     super('ShellSession');
@@ -60,7 +51,7 @@ export class ShellSession extends Scene {
   init(data: ShellData): void {
     this.centre = data.centre;
     this.shells = [];
-    this.dragging = null;
+    this.active = null;
     this.pairsTotal = 0;
     this.pairsFound = 0;
     this.attempts = 0;
@@ -72,7 +63,7 @@ export class ShellSession extends Scene {
   }
 
   create(): void {
-    void startChillhop();
+    playSoundtrack(this);
 
     const { width, height } = this.scale;
     this.cameras.resize(width, height);
@@ -147,17 +138,8 @@ export class ShellSession extends Scene {
     ).setDepth(20);
 
     this.spawnShells(width, height, pal.brush, protocol.dose, protocol.seed);
+    this.wireDrag();
     this.updateHud();
-
-    this.input.on('pointermove', (p: Input.Pointer) => {
-      if (!this.dragging || this.ended) return;
-      this.dragging.targetX = this.clampX(p.worldX);
-      this.dragging.targetY = this.clampY(p.worldY);
-    });
-
-    this.input.on('pointerup', () => {
-      if (this.dragging) this.releaseShell(this.dragging);
-    });
 
     this.tweens.add({
       targets: this.cameras.main,
@@ -169,69 +151,97 @@ export class ShellSession extends Scene {
     });
   }
 
+  private wireDrag(): void {
+    this.input.on(
+      'dragstart',
+      (
+        _pointer: Input.Pointer,
+        gameObject: GameObjects.GameObject
+      ) => {
+        if (this.ended || this.busy) return;
+        const shell = this.shells.find((s) => s.body === gameObject);
+        if (!shell || shell.matched) return;
+        this.active = shell;
+        shell.body.setDepth(12);
+        softUiBlip(this, 380);
+        this.tweens.add({
+          targets: shell.body,
+          scale: 1.2,
+          duration: 180,
+          ease: 'Sine.easeOut',
+        });
+        this.washTint = this.mix(this.washTint, shell.color, 0.35);
+        this.pulseLock('easy…', 0.4);
+      }
+    );
+
+    this.input.on(
+      'drag',
+      (
+        _pointer: Input.Pointer,
+        gameObject: GameObjects.GameObject,
+        dragX: number,
+        dragY: number
+      ) => {
+        if (this.ended || this.busy) return;
+        const shell = this.shells.find((s) => s.body === gameObject);
+        if (!shell || shell.matched) return;
+
+        const x = PhaserMath.Clamp(dragX, 36, this.scale.width - 36);
+        const y = PhaserMath.Clamp(dragY, this.playTop, this.playBottom - 20);
+        shell.body.setPosition(x, y);
+        shell.shadow.setPosition(x + 4, y + 10);
+
+        // Magnetic hint
+        const partner = this.nearestMatch(shell);
+        if (partner) {
+          const d = PhaserMath.Distance.Between(x, y, partner.body.x, partner.body.y);
+          if (d < MATCH_RADIUS * 1.85) {
+            const pull = (1 - d / (MATCH_RADIUS * 1.85)) * 0.15;
+            shell.body.x += (partner.body.x - shell.body.x) * pull;
+            shell.body.y += (partner.body.y - shell.body.y) * pull;
+            shell.shadow.setPosition(shell.body.x + 4, shell.body.y + 10);
+            partner.body.setScale(1.1);
+          } else if (!partner.matched) {
+            partner.body.setScale(1);
+          }
+        }
+      }
+    );
+
+    this.input.on(
+      'dragend',
+      (
+        _pointer: Input.Pointer,
+        gameObject: GameObjects.GameObject
+      ) => {
+        const shell = this.shells.find((s) => s.body === gameObject);
+        if (!shell || shell.matched) return;
+        this.releaseShell(shell);
+      }
+    );
+  }
+
   override update(_time: number, delta: number): void {
     if (this.ended) return;
     const dose = this.centre.protocol.dose;
     this.dosePulse += delta * 0.00045;
-    const dt = Math.min(0.05, delta / 1000);
 
     const { width, height } = this.scale;
     const pal = paletteFor(this.centre.protocol.motif, dose);
     this.fxGfx.clear();
     this.drawBeach(width, height, pal.bgAlt, pal.soft, this.washTint, dose);
 
-    for (const shell of this.shells) {
-      if (shell.matched) continue;
-
-      if (shell.dragging) {
-        // Buttery follow — heavy, calm lag
-        const ease = 1 - Math.exp(-dt * 9);
-        const prevX = shell.container.x;
-        const prevY = shell.container.y;
-        shell.container.x += (shell.targetX - shell.container.x) * ease;
-        shell.container.y += (shell.targetY - shell.container.y) * ease;
-        shell.velX = (shell.container.x - prevX) / Math.max(dt, 0.001);
-        shell.velY = (shell.container.y - prevY) / Math.max(dt, 0.001);
-        const tilt = PhaserMath.Clamp(shell.velX * 0.002, -0.18, 0.18);
-        shell.container.setRotation(tilt);
-        shell.shadow.setPosition(shell.container.x + 4, shell.container.y + 10);
-        shell.shadow.setAlpha(0.22);
-        shell.shadow.setScale(1.15);
-
-        // Magnetic hint toward matching shell
-        const magnet = this.nearestMatch(shell);
-        if (magnet) {
-          const d = PhaserMath.Distance.Between(
-            shell.container.x,
-            shell.container.y,
-            magnet.container.x,
-            magnet.container.y
-          );
-          if (d < MATCH_RADIUS * 1.8) {
-            const pull = (1 - d / (MATCH_RADIUS * 1.8)) * 0.12;
-            shell.container.x += (magnet.container.x - shell.container.x) * pull;
-            shell.container.y += (magnet.container.y - shell.container.y) * pull;
-            magnet.container.setScale(1.08);
-          }
-        }
-      } else if (dose >= 2 && !this.dragging) {
-        // Idle tide drift only when nothing is held
+    // Idle drift only when not dragging
+    if (dose >= 2 && !this.active) {
+      for (const shell of this.shells) {
+        if (shell.matched) continue;
         const t = this.dosePulse + shell.homeX * 0.01;
-        shell.container.x = shell.homeX + Math.sin(t) * (1.5 + dose * 0.4);
-        shell.container.y = shell.homeY + Math.cos(t * 0.8) * (1 + dose * 0.3);
-        shell.shadow.setPosition(shell.container.x + 3, shell.container.y + 8);
-      } else {
-        shell.shadow.setPosition(shell.container.x + 3, shell.container.y + 8);
+        shell.body.x = shell.homeX + Math.sin(t) * (1.5 + dose * 0.4);
+        shell.body.y = shell.homeY + Math.cos(t * 0.8) * (1 + dose * 0.3);
+        shell.shadow.setPosition(shell.body.x + 3, shell.body.y + 8);
       }
     }
-  }
-
-  private clampX(x: number): number {
-    return PhaserMath.Clamp(x, 36, this.scale.width - 36);
-  }
-
-  private clampY(y: number): number {
-    return PhaserMath.Clamp(y, this.playTop, this.playBottom - 20);
   }
 
   private drawBeach(
@@ -279,21 +289,14 @@ export class ShellSession extends Scene {
     const pairCount = 4 + Math.min(2, dose);
     this.pairsTotal = pairCount;
 
-    const kinds: ShellKind[] = [];
-    const shapes: ShellKind['shape'][] = ['round', 'oval', 'fan', 'stone'];
-
+    const kinds: { id: number; color: number }[] = [];
     for (let i = 0; i < pairCount; i++) {
       const base = brush[i % brush.length]!;
       const shift = Math.floor((rand() - 0.5) * (8 + dose * 18));
-      kinds.push({
-        id: i,
-        color: this.shiftColor(base, shift),
-        shape: shapes[i % shapes.length]!,
-      });
+      kinds.push({ id: i, color: this.shiftColor(base, shift) });
     }
 
-    const deck: ShellKind[] = [];
-    for (const kind of kinds) deck.push(kind, kind);
+    const deck = [...kinds, ...kinds];
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
       const tmp = deck[i]!;
@@ -312,111 +315,54 @@ export class ShellSession extends Scene {
       const col = index % cols;
       const row = Math.floor(index / cols);
       const homeX = startX + col * (gridW / cols) + (rand() - 0.5) * 14;
-      const homeY = startY + row * (gridH / Math.max(1, rows - 0.15)) + (rand() - 0.5) * 12;
+      const homeY =
+        startY + row * (gridH / Math.max(1, rows - 0.15)) + (rand() - 0.5) * 12;
 
       const shadow = this.add
-        .ellipse(homeX + 3, homeY + 8, 34, 14, 0x000000, 0.16)
+        .ellipse(homeX + 3, homeY + 8, 36, 14, 0x000000, 0.18)
         .setDepth(4);
 
-      const gfx = this.add.graphics();
-      this.drawShellShape(gfx, kind.shape, kind.color, dose);
-      const container = this.add.container(homeX, homeY, [gfx]).setDepth(5);
-      container.setSize(64, 64);
-      container.setInteractive(
-        new Geom.Circle(0, 0, 32),
-        Geom.Circle.Contains
-      );
+      // Native Arc = reliable Phaser drag hit target
+      const rim = this.mix(kind.color, 0xffffff, 0.2);
+      const body = this.add
+        .circle(homeX, homeY, 26, kind.color, 0.95)
+        .setStrokeStyle(3, rim, 0.7)
+        .setDepth(5)
+        .setInteractive({ useHandCursor: true, draggable: true });
+
+      this.input.setDraggable(body);
 
       const sprite: ShellSprite = {
         kindId: kind.id,
         color: kind.color,
-        container,
+        body,
         shadow,
         matched: false,
         homeX,
         homeY,
-        dragging: false,
-        targetX: homeX,
-        targetY: homeY,
-        velX: 0,
-        velY: 0,
       };
 
-      container.on('pointerdown', (pointer: Input.Pointer) => {
-        pointer.event?.stopPropagation?.();
-        this.pickupShell(sprite, pointer);
+      // Soft press feedback
+      body.on('pointerover', () => {
+        if (!sprite.matched && this.active !== sprite) body.setScale(1.06);
+      });
+      body.on('pointerout', () => {
+        if (!sprite.matched && this.active !== sprite) body.setScale(1);
       });
 
       this.shells.push(sprite);
     });
   }
 
-  private drawShellShape(
-    gfx: GameObjects.Graphics,
-    shape: ShellKind['shape'],
-    color: number,
-    dose: number
-  ): void {
-    const rim = this.mix(color, 0xffffff, 0.15);
-    gfx.fillStyle(color, 0.94);
-    gfx.lineStyle(2, rim, 0.55);
-
-    if (shape === 'round') {
-      gfx.fillCircle(0, 0, 24);
-      gfx.strokeCircle(0, 0, 24);
-      gfx.lineStyle(1, rim, 0.35);
-      for (let i = 0; i < 3; i++) gfx.strokeCircle(0, 2, 9 + i * 4);
-    } else if (shape === 'oval') {
-      gfx.fillEllipse(0, 0, 44, 30);
-      gfx.strokeEllipse(0, 0, 44, 30);
-    } else if (shape === 'fan') {
-      gfx.slice(0, 8, 28, PhaserMath.DegToRad(200), PhaserMath.DegToRad(340), false);
-      gfx.fillPath();
-      gfx.strokePath();
-    } else {
-      gfx.fillRoundedRect(-20, -15, 40, 30, 11);
-      gfx.strokeRoundedRect(-20, -15, 40, 30, 11);
-    }
-
-    if (dose >= 2) {
-      gfx.fillStyle(0xffffff, 0.22);
-      gfx.fillCircle(7, -7, 3.5);
-    }
-  }
-
-  private pickupShell(shell: ShellSprite, pointer: Input.Pointer): void {
-    if (this.ended || this.busy || shell.matched || this.dragging) return;
-
-    this.dragging = shell;
-    shell.dragging = true;
-    shell.targetX = this.clampX(pointer.worldX);
-    shell.targetY = this.clampY(pointer.worldY);
-    shell.container.setDepth(12);
-    softBlip(380);
-
-    this.tweens.add({
-      targets: shell.container,
-      scale: 1.18,
-      duration: 220,
-      ease: 'Sine.easeOut',
-    });
-
-    this.washTint = this.mix(this.washTint, shell.color, 0.35);
-    this.pulseLock('easy…', 0.4);
-  }
-
   private releaseShell(shell: ShellSprite): void {
-    if (!shell.dragging) return;
-    shell.dragging = false;
-    this.dragging = null;
-
+    this.active = null;
     const partner = this.nearestMatch(shell);
     const dist = partner
       ? PhaserMath.Distance.Between(
-          shell.container.x,
-          shell.container.y,
-          partner.container.x,
-          partner.container.y
+          shell.body.x,
+          shell.body.y,
+          partner.body.x,
+          partner.body.y
         )
       : Infinity;
 
@@ -425,39 +371,25 @@ export class ShellSession extends Scene {
       return;
     }
 
-    // Soft land where you left it — shells stay moved
-    shell.homeX = shell.container.x;
-    shell.homeY = shell.container.y;
-    shell.container.setDepth(5);
-
-    // Settle bounce from velocity
-    const coastX = PhaserMath.Clamp(shell.velX * 0.04, -18, 18);
-    const coastY = PhaserMath.Clamp(shell.velY * 0.04, -18, 18);
-    const landX = this.clampX(shell.container.x + coastX);
-    const landY = this.clampY(shell.container.y + coastY);
-    shell.homeX = landX;
-    shell.homeY = landY;
+    shell.homeX = shell.body.x;
+    shell.homeY = shell.body.y;
+    shell.body.setDepth(5);
 
     this.tweens.add({
-      targets: shell.container,
-      x: landX,
-      y: landY,
+      targets: shell.body,
       scale: 1,
-      rotation: 0,
-      duration: 380,
+      duration: 280,
       ease: 'Cubic.easeOut',
     });
     this.tweens.add({
       targets: shell.shadow,
-      x: landX + 3,
-      y: landY + 8,
-      scale: 1,
-      alpha: 0.16,
-      duration: 380,
+      x: shell.body.x + 3,
+      y: shell.body.y + 8,
+      duration: 280,
       ease: 'Cubic.easeOut',
     });
 
-    softBlip(260);
+    softUiBlip(this, 260);
     this.pulseLock('', 0);
   }
 
@@ -467,10 +399,10 @@ export class ShellSession extends Scene {
     for (const other of this.shells) {
       if (other === shell || other.matched || other.kindId !== shell.kindId) continue;
       const d = PhaserMath.Distance.Between(
-        shell.container.x,
-        shell.container.y,
-        other.container.x,
-        other.container.y
+        shell.body.x,
+        shell.body.y,
+        other.body.x,
+        other.body.y
       );
       if (d < bestD) {
         bestD = d;
@@ -489,24 +421,23 @@ export class ShellSession extends Scene {
     b.matched = true;
     this.washTint = a.color;
     this.pulseLock('pair settled', 0.75);
-    softBlip(520);
-    softBlip(660);
+    softUiBlip(this, 520);
 
-    const midX = (a.container.x + b.container.x) / 2;
-    const midY = (a.container.y + b.container.y) / 2;
+    a.body.disableInteractive();
+    b.body.disableInteractive();
+
+    const midX = (a.body.x + b.body.x) / 2;
+    const midY = (a.body.y + b.body.y) / 2;
 
     this.tweens.add({
-      targets: [a.container, b.container],
+      targets: [a.body, b.body],
       x: midX,
       y: midY,
-      scale: 0.9,
-      rotation: 0,
+      scale: 0.88,
       alpha: 0.4,
       duration: 480,
       ease: 'Sine.easeInOut',
       onComplete: () => {
-        a.container.disableInteractive();
-        b.container.disableInteractive();
         a.shadow.setAlpha(0.05);
         b.shadow.setAlpha(0.05);
         this.busy = false;
@@ -541,10 +472,7 @@ export class ShellSession extends Scene {
   private async finish(): Promise<void> {
     if (this.ended) return;
     this.ended = true;
-    if (this.dragging) {
-      this.dragging.dragging = false;
-      this.dragging = null;
-    }
+    this.active = null;
 
     const harmony =
       this.attempts > 0 ? this.correct / this.attempts : this.pairsFound > 0 ? 1 : 0;

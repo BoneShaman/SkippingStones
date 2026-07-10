@@ -1,14 +1,15 @@
 import { Scene } from 'phaser';
+import { preloadSoundtrack } from '../audio/soundtrack';
 
 export class Preloader extends Scene {
   constructor() {
     super('Preloader');
   }
 
-  create() {
+  preload() {
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor(0x1a3a42);
-    this.add
+    const label = this.add
       .text(width / 2, height / 2, 'Opening the centre…', {
         fontFamily: 'Fraunces, Georgia, serif',
         fontSize: '28px',
@@ -16,8 +17,14 @@ export class Preloader extends Scene {
       })
       .setOrigin(0.5);
 
-    this.time.delayedCall(280, () => {
-      this.scene.start('Hub');
+    preloadSoundtrack(this);
+
+    this.load.on('complete', () => {
+      label.setText('Ready');
     });
+  }
+
+  create() {
+    this.scene.start('Hub');
   }
 }

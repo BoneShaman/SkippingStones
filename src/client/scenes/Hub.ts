@@ -2,7 +2,11 @@ import { Scene, GameObjects } from 'phaser';
 import type { CentreState } from '../../shared/api';
 import { DOSE_LABELS } from '../../shared/protocol';
 import { castVote, fetchCentre, isDemoMode } from '../api/centreClient';
-import { isChillhopOn, setChillhopEnabled, startChillhop } from '../audio/chillhop';
+import {
+  isSoundtrackOn,
+  playSoundtrack,
+  setSoundtrackEnabled,
+} from '../audio/soundtrack';
 import { makeButton, paletteFor, protocolBlurb } from '../game/theme';
 
 export class Hub extends Scene {
@@ -150,7 +154,7 @@ export class Hub extends Scene {
       'Shell shore',
       `#${pal.path.toString(16).padStart(6, '0')}`,
       () => {
-        void startChillhop();
+        playSoundtrack(this);
         this.scene.start('ShellSession', { centre: this.centre });
       }
     );
@@ -162,12 +166,12 @@ export class Hub extends Scene {
       'Paint studio',
       `#${pal.accent.toString(16).padStart(6, '0')}`,
       () => {
-        void startChillhop();
+        playSoundtrack(this);
         this.scene.start('PaintSession', { centre: this.centre });
       }
     );
 
-    const soundLabel = isChillhopOn() ? 'Chillhop · on' : 'Chillhop · off';
+    const soundLabel = isSoundtrackOn() ? 'Chillhop · on' : 'Chillhop · off';
     const soundBtn = makeButton(
       this,
       width / 2,
@@ -175,8 +179,8 @@ export class Hub extends Scene {
       soundLabel,
       `#${pal.soft.toString(16).padStart(6, '0')}`,
       () => {
-        const next = !isChillhopOn();
-        void setChillhopEnabled(next).then((on) => {
+        const next = !isSoundtrackOn();
+        void setSoundtrackEnabled(this, next).then((on) => {
           soundBtn.setText(on ? 'Chillhop · on' : 'Chillhop · off');
         });
       }
