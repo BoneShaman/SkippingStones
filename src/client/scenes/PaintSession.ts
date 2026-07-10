@@ -25,6 +25,17 @@ type Spark = {
   size: number;
 };
 
+type Dab = {
+  x: number;
+  y: number;
+  lastX: number;
+  lastY: number;
+  color: number;
+  radius: number;
+  start: boolean;
+  onPath: boolean;
+};
+
 export class PaintSession extends Scene {
   private centre!: CentreState;
   private path: Point[] = [];
@@ -36,6 +47,7 @@ export class PaintSession extends Scene {
   private lockText!: GameObjects.Text;
   private painting = false;
   private brushIndex = 0;
+  private eraseMode = false;
   private lastX = 0;
   private lastY = 0;
   private samples = 0;
@@ -51,6 +63,8 @@ export class PaintSession extends Scene {
   private washTint = 0;
   private washTintTarget = 0;
   private sparks: Spark[] = [];
+  private strokes: Dab[][] = [];
+  private currentStroke: Dab[] = [];
 
   constructor() {
     super('PaintSession');
@@ -72,6 +86,9 @@ export class PaintSession extends Scene {
     this.washTint = 0;
     this.washTintTarget = 0;
     this.sparks = [];
+    this.strokes = [];
+    this.currentStroke = [];
+    this.eraseMode = false;
     this.startedAt = Date.now();
   }
 
@@ -80,7 +97,7 @@ export class PaintSession extends Scene {
 
     const { width, height } = this.scale;
     this.cameras.resize(width, height);
-    this.uiBottom = height - 90;
+    this.uiBottom = height - 100;
 
     const { protocol } = this.centre;
     const pal = paletteFor(protocol.motif, protocol.dose);
@@ -140,27 +157,46 @@ export class PaintSession extends Scene {
       .setDepth(10);
 
     const brushY = height - 36;
+    const swatchBaseX = width / 2 - 100;
     pal.brush.forEach((color, i) => {
       const swatch = this.add
-        .circle(width / 2 - 70 + i * 46, brushY, 14, color)
+        .circle(swatchBaseX + i * 42, brushY, 13, color)
         .setStrokeStyle(i === 0 ? 3 : 1, pal.ink, i === 0 ? 0.9 : 0.35)
         .setDepth(10)
         .setInteractive({ useHandCursor: true })
         .on('pointerdown', (pointer: Input.Pointer) => {
           pointer.event?.stopPropagation?.();
           this.brushIndex = i;
-          this.children.list.forEach((obj) => {
-            if (obj instanceof GameObjects.Arc && obj.y === brushY) {
-              obj.setStrokeStyle(1, pal.ink, 0.35);
-            }
-          });
+          this.eraseMode = false;
+          this.refreshSwatches(brushY, pal.ink);
           swatch.setStrokeStyle(3, pal.ink, 0.9);
         });
     });
 
+    // Soft eraser swatch
+    const eraseSwatch = this.add
+      .circle(swatchBaseX + pal.brush.length * 42, brushY, 13, 0xd8e4e0)
+      .setStrokeStyle(1, pal.ink, 0.35)
+      .setDepth(10)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', (pointer: Input.Pointer) => {
+        pointer.event?.stopPropagation?.();
+        this.eraseMode = true;
+        this.refreshSwatches(brushY, pal.ink);
+        eraseSwatch.setStrokeStyle(3, pal.ink, 0.9);
+      });
+    this.add
+      .text(eraseSwatch.x, brushY, '⌫', {
+        fontFamily: 'Nunito, system-ui, sans-serif',
+        fontSize: '11px',
+        color: '#1a2420',
+      })
+      .setOrigin(0.5)
+      .setDepth(11);
+
     makeButton(
       this,
-      width - 90,
+      width - 88,
       brushY,
       'Settle',
       `#${pal.accent.toString(16).padStart(6, '0')}`,
@@ -169,22 +205,38 @@ export class PaintSession extends Scene {
 
     makeButton(
       this,
-      70,
+      58,
       brushY,
       'Hub',
       `#${pal.soft.toString(16).padStart(6, '0')}`,
       () => this.scene.start('Hub')
     ).setDepth(10);
 
+    makeButton(
+      this,
+      width / 2,
+      height - 72,
+      'Undo stroke',
+      `#${pal.soft.toString(16).padStart(6, '0')}`,
+      () => this.undoStroke()
+    )
+      .setStyle({ fontSize: '14px', padding: { x: 12, y: 6 } })
+      .setDepth(10);
+
     this.input.on('pointerdown', (p: Input.Pointer) => {
       if (this.ended || p.y > this.uiBottom) return;
       this.painting = true;
+      this.currentStroke = [];
       this.strokeCount += 1;
       this.lastX = p.worldX;
       this.lastY = p.worldY;
       this.paintAt(p.worldX, p.worldY, true);
     });
     this.input.on('pointerup', () => {
+      if (this.painting && this.currentStroke.length > 0) {
+        this.strokes.push(this.currentStroke);
+        this.currentStroke = [];
+      }
       this.painting = false;
     });
     this.input.on('pointermove', (p: Input.Pointer) => {
@@ -197,7 +249,6 @@ export class PaintSession extends Scene {
 
     this.updateHud();
 
-    // Soft dose breathe only — no rotation (that reads as erratic)
     this.tweens.add({
       targets: this.cameras.main,
       zoom: 1 + 0.006 + protocol.dose * 0.008,
@@ -205,6 +256,14 @@ export class PaintSession extends Scene {
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
+    });
+  }
+
+  private refreshSwatches(brushY: number, ink: number): void {
+    this.children.list.forEach((obj) => {
+      if (obj instanceof GameObjects.Arc && Math.abs(obj.y - brushY) < 1) {
+        obj.setStrokeStyle(1, ink, 0.35);
+      }
     });
   }
 
@@ -307,6 +366,11 @@ export class PaintSession extends Scene {
   }
 
   private paintAt(x: number, y: number, start: boolean): void {
+    if (this.eraseMode) {
+      this.eraseAt(x, y);
+      return;
+    }
+
     const pal = paletteFor(this.centre.protocol.motif, this.centre.protocol.dose);
     const baseColor = pal.brush[this.brushIndex] ?? pal.accent;
     const dose = this.centre.protocol.dose;
@@ -317,26 +381,24 @@ export class PaintSession extends Scene {
     this.onPathTarget = onPath ? 1 : 0;
     if (onPath) this.lockText.setText('pathway locked');
 
-    // Brush slowly stains the wash circles
     this.washTintTarget = baseColor;
 
     const color = onPath ? this.mixColor(baseColor, pal.path, 0.25) : baseColor;
     const radius = (8 + dose * 2) * (onPath ? 1.12 : 1);
 
-    if (start) {
-      this.paintGfx.fillStyle(color, 0.9);
-      this.paintGfx.fillCircle(x, y, radius);
-    } else {
-      this.paintGfx.lineStyle(radius * 2, color, 0.9);
-      this.paintGfx.beginPath();
-      this.paintGfx.moveTo(this.lastX, this.lastY);
-      this.paintGfx.lineTo(x, y);
-      this.paintGfx.strokePath();
-      this.paintGfx.fillStyle(color, 0.9);
-      this.paintGfx.fillCircle(x, y, radius);
-    }
+    const dab: Dab = {
+      x,
+      y,
+      lastX: this.lastX,
+      lastY: this.lastY,
+      color,
+      radius,
+      start,
+      onPath,
+    };
+    this.currentStroke.push(dab);
+    this.drawDab(dab);
 
-    // Soft smear only at high dose — low alpha, no strobe
     if (dose >= 2) {
       const ox = Math.sin(this.dosePulse * 1.2 + x * 0.008) * (2 + dose);
       const oy = Math.cos(this.dosePulse * 0.9 + y * 0.008) * (2 + dose);
@@ -352,6 +414,82 @@ export class PaintSession extends Scene {
     if (onPath) this.aligned += 1;
     this.covered.add(`${Math.round(x / 24)}:${Math.round(y / 24)}`);
     this.updateHud();
+  }
+
+  private drawDab(dab: Dab): void {
+    if (dab.start) {
+      this.paintGfx.fillStyle(dab.color, 0.9);
+      this.paintGfx.fillCircle(dab.x, dab.y, dab.radius);
+    } else {
+      this.paintGfx.lineStyle(dab.radius * 2, dab.color, 0.9);
+      this.paintGfx.beginPath();
+      this.paintGfx.moveTo(dab.lastX, dab.lastY);
+      this.paintGfx.lineTo(dab.x, dab.y);
+      this.paintGfx.strokePath();
+      this.paintGfx.fillStyle(dab.color, 0.9);
+      this.paintGfx.fillCircle(dab.x, dab.y, dab.radius);
+    }
+  }
+
+  private eraseAt(x: number, y: number): void {
+    const radius = 22;
+    let changed = false;
+    const next: Dab[][] = [];
+    for (const stroke of this.strokes) {
+      const kept = stroke.filter((d) => Math.hypot(d.x - x, d.y - y) > radius);
+      if (kept.length !== stroke.length) changed = true;
+      if (kept.length > 0) next.push(kept);
+    }
+    if (this.currentStroke.length > 0) {
+      const kept = this.currentStroke.filter(
+        (d) => Math.hypot(d.x - x, d.y - y) > radius
+      );
+      if (kept.length !== this.currentStroke.length) changed = true;
+      this.currentStroke = kept;
+    }
+    if (!changed) return;
+    this.strokes = next;
+    this.rebuildPaint();
+    this.recomputeScore();
+    this.updateHud();
+  }
+
+  private undoStroke(): void {
+    if (this.strokes.length === 0) {
+      this.lockText.setText('nothing to undo');
+      this.lockText.setAlpha(0.5);
+      this.tweens.add({ targets: this.lockText, alpha: 0, delay: 700, duration: 400 });
+      return;
+    }
+    this.strokes.pop();
+    this.strokeCount = Math.max(0, this.strokeCount - 1);
+    this.rebuildPaint();
+    this.recomputeScore();
+    this.updateHud();
+    this.lockText.setText('stroke lifted');
+    this.lockText.setAlpha(0.55);
+    this.tweens.add({ targets: this.lockText, alpha: 0, delay: 700, duration: 400 });
+  }
+
+  private rebuildPaint(): void {
+    this.paintGfx.clear();
+    for (const stroke of this.strokes) {
+      for (const dab of stroke) this.drawDab(dab);
+    }
+    for (const dab of this.currentStroke) this.drawDab(dab);
+  }
+
+  private recomputeScore(): void {
+    this.samples = 0;
+    this.aligned = 0;
+    this.covered = new Set();
+    for (const stroke of this.strokes) {
+      for (const dab of stroke) {
+        this.samples += 1;
+        if (dab.onPath) this.aligned += 1;
+        this.covered.add(`${Math.round(dab.x / 24)}:${Math.round(dab.y / 24)}`);
+      }
+    }
   }
 
   private spawnSparks(x: number, y: number, color: number, dose: number): void {

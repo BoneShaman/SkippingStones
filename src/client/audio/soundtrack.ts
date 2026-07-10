@@ -1,17 +1,17 @@
 import type { Scene, Sound } from 'phaser';
 
 /**
- * Phaser Sound Manager soundtrack — standard approach for Phaser games.
- * Load audio in Preloader, unlock on first gesture, loop globally across scenes.
+ * Phaser Sound Manager soundtrack — hopeful cosy chillhop loop.
+ * Load in Preloader; unlock on first gesture; persists across scenes.
  */
 
-const KEY = 'chill-loop';
+const KEY = 'cosy-chill';
 let music: Sound.BaseSound | null = null;
 let wantedOn = true;
 
 export function preloadSoundtrack(scene: Scene): void {
   if (!scene.cache.audio.exists(KEY)) {
-    scene.load.audio(KEY, '/assets/audio/chill-loop.mp3');
+    scene.load.audio(KEY, '/assets/audio/cosy-chill.mp3');
   }
 }
 
@@ -31,8 +31,9 @@ export function playSoundtrack(scene: Scene): void {
     if (!music.isPlaying) music.play();
     scene.tweens.add({
       targets: music,
-      volume: 0.42,
-      duration: 1600,
+      volume: 0.4,
+      duration: 1800,
+      ease: 'Sine.easeOut',
     });
   };
 
@@ -55,8 +56,9 @@ export async function setSoundtrackEnabled(
   if (on) {
     const start = () => {
       if (!music) return;
-      if (!music.isPlaying) music.play();
-      scene.tweens.add({ targets: music, volume: 0.42, duration: 600 });
+      if (music.isPaused) music.resume();
+      else if (!music.isPlaying) music.play();
+      scene.tweens.add({ targets: music, volume: 0.4, duration: 700 });
     };
     if (scene.sound.locked) {
       scene.sound.once('unlocked', start);
@@ -67,7 +69,7 @@ export async function setSoundtrackEnabled(
     scene.tweens.add({
       targets: music,
       volume: 0,
-      duration: 400,
+      duration: 500,
       onComplete: () => music?.pause(),
     });
   }
@@ -79,7 +81,6 @@ export function isSoundtrackOn(): boolean {
 }
 
 export function softUiBlip(scene: Scene, freq = 420): void {
-  // Lightweight synth blip via WebAudio if available — optional polish
   try {
     const ctx = (
       scene.sound as unknown as { context?: AudioContext }
@@ -89,13 +90,13 @@ export function softUiBlip(scene: Scene, freq = 420): void {
     const g = ctx.createGain();
     osc.frequency.value = freq;
     osc.type = 'sine';
-    g.gain.value = 0.04;
+    g.gain.value = 0.035;
     osc.connect(g);
     g.connect(ctx.destination);
     const t = ctx.currentTime;
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
     osc.start(t);
-    osc.stop(t + 0.16);
+    osc.stop(t + 0.15);
   } catch {
     // ignore
   }

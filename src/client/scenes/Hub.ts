@@ -171,7 +171,7 @@ export class Hub extends Scene {
       }
     );
 
-    const soundLabel = isSoundtrackOn() ? 'Chillhop · on' : 'Chillhop · off';
+    const soundLabel = isSoundtrackOn() ? 'Cosy chill · on' : 'Cosy chill · off';
     const soundBtn = makeButton(
       this,
       width / 2,
@@ -181,7 +181,7 @@ export class Hub extends Scene {
       () => {
         const next = !isSoundtrackOn();
         void setSoundtrackEnabled(this, next).then((on) => {
-          soundBtn.setText(on ? 'Chillhop · on' : 'Chillhop · off');
+          soundBtn.setText(on ? 'Cosy chill · on' : 'Cosy chill · off');
         });
       }
     );
