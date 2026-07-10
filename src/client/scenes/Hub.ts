@@ -1,6 +1,7 @@
 import { Scene, GameObjects } from 'phaser';
-import type { CentreInitResponse, CentreState } from '../../shared/api';
-import { DOSE_LABELS, MOTIF_LABELS } from '../../shared/protocol';
+import type { CentreState } from '../../shared/api';
+import { DOSE_LABELS } from '../../shared/protocol';
+import { castVote, fetchCentre, isDemoMode } from '../api/centreClient';
 import { makeButton, paletteFor, protocolBlurb } from '../game/theme';
 
 export class Hub extends Scene {
@@ -25,9 +26,7 @@ export class Hub extends Scene {
 
   private async loadCentre(): Promise<void> {
     try {
-      const response = await fetch('/api/centre');
-      if (!response.ok) throw new Error(`API ${response.status}`);
-      this.centre = (await response.json()) as CentreInitResponse;
+      this.centre = await fetchCentre();
     } catch (error) {
       console.error('Failed to load centre:', error);
       this.centre = null;
@@ -74,6 +73,16 @@ export class Hub extends Scene {
       })
       .setOrigin(0.5);
 
+    if (isDemoMode()) {
+      this.add
+        .text(width / 2, height * 0.205, 'local demo · localStorage ward', {
+          fontFamily: 'Nunito, system-ui, sans-serif',
+          fontSize: '12px',
+          color: `#${pal.accent.toString(16).padStart(6, '0')}`,
+        })
+        .setOrigin(0.5);
+    }
+
     if (this.loading) {
       this.add
         .text(width / 2, height * 0.45, 'Opening the ward…', {
@@ -104,14 +113,20 @@ export class Hub extends Scene {
     }
 
     const blurb = protocolBlurb(this.centre);
+    const best = this.centre.bestToday;
+    const leadLine = best
+      ? `Ward lead · ${best.username} · ${(best.harmony * 100).toFixed(0)}% harmony`
+      : 'Ward lead · open — first strong pathway takes it';
+
     this.add
       .text(
         width / 2,
-        height * 0.26,
+        height * 0.255,
         [
           `Welcome, ${this.centre.username}`,
           blurb,
-          `${this.centre.sessionsToday} sessions today · avg harmony ${(this.centre.avgHarmony * 100).toFixed(0)}%`,
+          `${this.centre.sessionsToday} sessions today · avg ${(this.centre.avgHarmony * 100).toFixed(0)}%`,
+          leadLine,
           this.centre.protocol.source === 'ai'
             ? 'AI protocol running — votes season it once the ward wakes'
             : 'Ward vote is shaping today’s dose',
@@ -130,7 +145,7 @@ export class Hub extends Scene {
     makeButton(
       this,
       width / 2,
-      height * 0.48,
+      height * 0.5,
       'Enter paint session',
       `#${pal.accent.toString(16).padStart(6, '0')}`,
       () => {
@@ -140,7 +155,7 @@ export class Hub extends Scene {
 
     // Vote strip — optional seasoning
     this.add
-      .text(width / 2, height * 0.58, 'Next protocol (optional vote)', {
+      .text(width / 2, height * 0.6, 'Next protocol (optional vote)', {
         fontFamily: 'Nunito, system-ui, sans-serif',
         fontSize: '13px',
         color: `#${pal.muted.toString(16).padStart(6, '0')}`,
@@ -155,7 +170,7 @@ export class Hub extends Scene {
       const btn = makeButton(
         this,
         startX + i * gap,
-        height * 0.68,
+        height * 0.7,
         `${opt.label}\n${tally}`,
         `#${pal.soft.toString(16).padStart(6, '0')}`,
         () => void this.vote(opt.id)
@@ -170,19 +185,23 @@ export class Hub extends Scene {
       this.voteButtons.push(btn);
     });
 
-    const reports = this.centre.recentReports
-      .slice(0, 4)
+    const ranked = [...this.centre.recentReports]
+      .sort((a, b) => b.harmony - a.harmony)
+      .slice(0, 4);
+    const reports = ranked
       .map(
-        (r) =>
-          `${r.username} · ${(r.harmony * 100).toFixed(0)}% · ${DOSE_LABELS[r.dose]} / ${MOTIF_LABELS[r.motif]}`
+        (r, i) =>
+          `${i + 1}. ${r.username} · ${(r.harmony * 100).toFixed(0)}% · ${DOSE_LABELS[r.dose]}`
       )
       .join('\n');
 
     this.add
       .text(
         width / 2,
-        height * 0.86,
-        reports.length > 0 ? `Recent trip reports\n${reports}` : 'No sessions yet — be the first brush.',
+        height * 0.88,
+        reports.length > 0
+          ? `Today’s pathway board\n${reports}`
+          : 'Pathway board empty — be the first brush.',
         {
           fontFamily: 'Nunito, system-ui, sans-serif',
           fontSize: '12px',
@@ -196,16 +215,7 @@ export class Hub extends Scene {
 
   private async vote(optionId: string): Promise<void> {
     try {
-      const response = await fetch('/api/vote', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ optionId }),
-      });
-      if (!response.ok) throw new Error(`API ${response.status}`);
-      const data = (await response.json()) as {
-        centre: CentreState;
-        message: string;
-      };
+      const data = await castVote(optionId);
       this.centre = data.centre;
       this.redraw();
       this.flash(data.message);

@@ -18,6 +18,7 @@ export type CentreState = {
   protocol: CentreProtocol;
   sessionsToday: number;
   avgHarmony: number;
+  bestToday: TripReport | null;
   recentReports: TripReport[];
   voteTallies: Record<string, number>;
   voteOptions: VoteOption[];

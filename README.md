@@ -16,10 +16,20 @@ Votes need 3 people before they override the AI fallback — solo play is never 
 
 ```bash
 npm install
+npm run demo     # local sandbox (localhost:5173) — fake ward in localStorage
 npm run login
-npm run dev      # playtest on Reddit
+npm run dev      # real Reddit playtest
 npm run build
 npm run type-check
 ```
+
+## Competition model (v1)
+
+Async soft-compete on one shared centre — not live PvP:
+
+1. **Same daily protocol** — everyone paints today’s pathway (dose / motif / seed)
+2. **Trip reports** — harmony/coverage show on the hub board (brag / compare); copy card for comments
+3. **Ward votes** — steer tomorrow’s dose once 3+ people vote (collab + mild contest)
+4. **No real-time** — you don’t paint on the same canvas at once; the hook is the shared ward + recurring session post
 
 Template: [devvit-template-phaser](https://github.com/reddit/devvit-template-phaser)

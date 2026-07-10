@@ -13,6 +13,7 @@ const KEYS = {
   sessions: 'centre:sessions',
   harmonySum: 'centre:harmonySum',
   reports: 'centre:reports',
+  bestToday: 'centre:bestToday',
   votes: 'centre:votes',
   voterPrefix: 'centre:voter:',
 } as const;
@@ -59,20 +60,40 @@ export async function ensureProtocol(): Promise<CentreProtocol> {
 
   const fallback = aiFallbackProtocol(today);
   await redis.set(KEYS.protocol, JSON.stringify(fallback));
-  // New day: clear vote tallies so AI owns the morning
+  // New day: clear vote tallies / best so AI owns the morning
   for (const option of VOTE_OPTIONS) {
     await redis.del(`${KEYS.votes}:${option.id}`);
   }
+  await redis.del(KEYS.bestToday);
   return fallback;
 }
 
+async function readBestToday(): Promise<TripReport | null> {
+  const raw = await redis.get(KEYS.bestToday);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as TripReport;
+  } catch {
+    return null;
+  }
+}
+
+function pickBest(reports: TripReport[], current: TripReport | null): TripReport | null {
+  let best = current;
+  for (const report of reports) {
+    if (!best || report.harmony > best.harmony) best = report;
+  }
+  return best;
+}
+
 export async function getCentreState(postId: string): Promise<CentreState> {
-  const [protocol, sessionsRaw, harmonyRaw, reports, voteTallies, username] =
+  const [protocol, sessionsRaw, harmonyRaw, reports, bestToday, voteTallies, username] =
     await Promise.all([
       ensureProtocol(),
       redis.get(KEYS.sessions),
       redis.get(KEYS.harmonySum),
       readReports(),
+      readBestToday(),
       readVoteTallies(),
       reddit.getCurrentUsername(),
     ]);
@@ -84,6 +105,7 @@ export async function getCentreState(postId: string): Promise<CentreState> {
     protocol,
     sessionsToday,
     avgHarmony: sessionsToday > 0 ? harmonySum / sessionsToday : 0,
+    bestToday: pickBest(reports, bestToday),
     recentReports: reports,
     voteTallies,
     voteOptions: VOTE_OPTIONS,
@@ -122,6 +144,11 @@ export async function submitSession(
   const reports = await readReports();
   reports.unshift(report);
   await redis.set(KEYS.reports, JSON.stringify(reports.slice(0, 8)));
+
+  const prevBest = await readBestToday();
+  if (!prevBest || report.harmony > prevBest.harmony) {
+    await redis.set(KEYS.bestToday, JSON.stringify(report));
+  }
 
   void input.strokeCount;
   void input.durationMs;
