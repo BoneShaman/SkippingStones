@@ -427,6 +427,7 @@ export class PaintSession extends Scene {
       this.scene.start('SessionReport', {
         centre: data.centre,
         report: data.report,
+        ritual: 'paint',
       });
     } catch (error) {
       console.error('Session submit failed:', error);
@@ -441,6 +442,7 @@ export class PaintSession extends Scene {
           at: Date.now(),
         },
         offline: true,
+        ritual: 'paint',
       });
     }
   }

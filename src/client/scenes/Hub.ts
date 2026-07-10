@@ -66,7 +66,7 @@ export class Hub extends Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(width / 2, height * 0.17, 'Monitoring Centre · Paint Studio', {
+      .text(width / 2, height * 0.17, 'Monitoring Centre · dual treatment rooms', {
         fontFamily: 'Nunito, system-ui, sans-serif',
         fontSize: '16px',
         color: `#${pal.muted.toString(16).padStart(6, '0')}`,
@@ -141,15 +141,26 @@ export class Hub extends Scene {
       )
       .setOrigin(0.5);
 
-    // Operator: enter the ride
+    // Operator: enter a treatment room
     makeButton(
       this,
-      width / 2,
+      width / 2 - 110,
       height * 0.5,
-      'Enter paint session',
+      'Paint studio',
       `#${pal.accent.toString(16).padStart(6, '0')}`,
       () => {
         this.scene.start('PaintSession', { centre: this.centre });
+      }
+    );
+
+    makeButton(
+      this,
+      width / 2 + 110,
+      height * 0.5,
+      'Shell shore',
+      `#${pal.path.toString(16).padStart(6, '0')}`,
+      () => {
+        this.scene.start('ShellSession', { centre: this.centre });
       }
     );
 

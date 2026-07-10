@@ -7,8 +7,8 @@ Cosy psychedelic monitoring centre on Reddit (Devvit + Phaser).
 ## Play loop
 
 1. **Hub (operator)** — today’s AI protocol (always on), optional ward votes, trip reports
-2. **Paint session (patient)** — paint along the subliminal pathway; dose transforms the studio
-3. **Settle** — harmony/coverage logged to the shared centre
+2. **Paint / Shell sessions (patient)** — pathway paint or shell matching; dose transforms the room
+3. **Settle** — harmony/coverage logged; copyable trip report card
 
 Votes need 3 people before they override the AI fallback — solo play is never a waiting room.
 

@@ -11,7 +11,8 @@ export type TripCardModel = {
 
 export function buildTripCardModel(
   report: TripReport,
-  centre: CentreState
+  centre: CentreState,
+  ritual: 'paint' | 'shells' = 'paint'
 ): TripCardModel {
   const best = centre.bestToday;
   const isLead =
@@ -25,14 +26,18 @@ export function buildTripCardModel(
   const headline = isLead
     ? 'Ward lead'
     : report.harmony >= 0.75
-      ? 'Pathway clear'
+      ? ritual === 'shells'
+        ? 'Tide clear'
+        : 'Pathway clear'
       : report.harmony >= 0.45
         ? 'Session settled'
         : 'Soft drift';
 
   const compare =
     centre.sessionsToday <= 1
-      ? 'First brush of the day'
+      ? ritual === 'shells'
+        ? 'First shells of the day'
+        : 'First brush of the day'
       : vsAvg >= 0.05
         ? `Above ward avg by ${(vsAvg * 100).toFixed(0)} pts`
         : vsAvg <= -0.05
@@ -45,8 +50,11 @@ export function buildTripCardModel(
       : `Lead stays with ${best.username} · ${(best.harmony * 100).toFixed(0)}%`
     : '';
 
+  const room =
+    ritual === 'shells' ? 'Shell shore' : 'Paint studio';
+
   const shareLines = [
-    'Skipping Stones — trip report',
+    `Skipping Stones — ${room} trip report`,
     `${headline} · ${(report.harmony * 100).toFixed(0)}% harmony · ${(report.coverage * 100).toFixed(0)}% coverage`,
     `${DOSE_LABELS[report.dose]} · ${MOTIF_LABELS[report.motif]}`,
     compare,
@@ -55,7 +63,9 @@ export function buildTripCardModel(
   shareLines.push(
     `${centre.sessionsToday} sessions today · ward avg ${(centre.avgHarmony * 100).toFixed(0)}%`,
     '',
-    'Paint the pathway at the Monitoring Centre.'
+    ritual === 'shells'
+      ? 'Match the shells at the Monitoring Centre.'
+      : 'Paint the pathway at the Monitoring Centre.'
   );
 
   return {

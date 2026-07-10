@@ -2,6 +2,7 @@ import { Boot } from './scenes/Boot';
 import { Hub } from './scenes/Hub';
 import { PaintSession } from './scenes/PaintSession';
 import { SessionReport } from './scenes/SessionReport';
+import { ShellSession } from './scenes/ShellSession';
 import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { Preloader } from './scenes/Preloader';
@@ -16,7 +17,7 @@ const config: Phaser.Types.Core.GameConfig = {
     width: 1024,
     height: 768,
   },
-  scene: [Boot, Preloader, Hub, PaintSession, SessionReport],
+  scene: [Boot, Preloader, Hub, PaintSession, ShellSession, SessionReport],
 };
 
 const StartGame = (parent: string) => {

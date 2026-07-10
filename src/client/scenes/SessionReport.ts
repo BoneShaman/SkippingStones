@@ -13,12 +13,14 @@ type ReportData = {
   centre: CentreState;
   report: TripReport;
   offline?: boolean;
+  ritual?: 'paint' | 'shells';
 };
 
 export class SessionReport extends Scene {
   private centre!: CentreState;
   private report!: TripReport;
   private offline = false;
+  private ritual: 'paint' | 'shells' = 'paint';
   private model!: TripCardModel;
 
   constructor() {
@@ -29,7 +31,8 @@ export class SessionReport extends Scene {
     this.centre = data.centre;
     this.report = data.report;
     this.offline = data.offline ?? false;
-    this.model = buildTripCardModel(this.report, this.centre);
+    this.ritual = data.ritual ?? 'paint';
+    this.model = buildTripCardModel(this.report, this.centre, this.ritual);
   }
 
   create(): void {
@@ -90,7 +93,7 @@ export class SessionReport extends Scene {
     const muted = `#${pal.muted.toString(16).padStart(6, '0')}`;
 
     this.add
-      .text(cardX, cardY - cardH * 0.42, 'Skipping Stones', {
+      .text(cardX, cardY - cardH * 0.42, ritualLabel(this.ritual), {
         fontFamily: 'Fraunces, Georgia, serif',
         fontSize: '15px',
         color: muted,
@@ -142,9 +145,12 @@ export class SessionReport extends Scene {
       this,
       width / 2 - 110,
       height * 0.86,
-      'Paint again',
+      this.ritual === 'shells' ? 'Shells again' : 'Paint again',
       `#${pal.soft.toString(16).padStart(6, '0')}`,
-      () => this.scene.start('PaintSession', { centre: this.centre })
+      () =>
+        this.scene.start(this.ritual === 'shells' ? 'ShellSession' : 'PaintSession', {
+          centre: this.centre,
+        })
     ).setDepth(10);
 
     makeButton(
@@ -213,4 +219,10 @@ export class SessionReport extends Scene {
     const bl = Math.round(ab + (bb - ab) * t);
     return (r << 16) | (g << 8) | bl;
   }
+}
+
+function ritualLabel(ritual: 'paint' | 'shells'): string {
+  return ritual === 'shells'
+    ? 'Skipping Stones · Shell shore'
+    : 'Skipping Stones · Paint studio';
 }
