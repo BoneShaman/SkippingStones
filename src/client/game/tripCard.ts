@@ -12,7 +12,7 @@ export type TripCardModel = {
 export function buildTripCardModel(
   report: TripReport,
   centre: CentreState,
-  ritual: 'paint' | 'shells' = 'paint'
+  ritual: 'paint' | 'shells' | 'walk' = 'paint'
 ): TripCardModel {
   const best = centre.bestToday;
   const isLead =
@@ -28,7 +28,9 @@ export function buildTripCardModel(
     : report.harmony >= 0.75
       ? ritual === 'shells'
         ? 'Tide clear'
-        : 'Pathway clear'
+        : ritual === 'walk'
+          ? 'Path found'
+          : 'Pathway clear'
       : report.harmony >= 0.45
         ? 'Session settled'
         : 'Soft drift';
@@ -37,7 +39,9 @@ export function buildTripCardModel(
     centre.sessionsToday <= 1
       ? ritual === 'shells'
         ? 'First shells of the day'
-        : 'First brush of the day'
+        : ritual === 'walk'
+          ? 'First walk of the day'
+          : 'First brush of the day'
       : vsAvg >= 0.05
         ? `Above ward avg by ${(vsAvg * 100).toFixed(0)} pts`
         : vsAvg <= -0.05
@@ -51,7 +55,11 @@ export function buildTripCardModel(
     : '';
 
   const room =
-    ritual === 'shells' ? 'Shell shore' : 'Paint studio';
+    ritual === 'shells'
+      ? 'Shell shore'
+      : ritual === 'walk'
+        ? 'Nature walk'
+        : 'Paint studio';
 
   const shareLines = [
     `Skipping Stones — ${room} trip report`,
@@ -65,7 +73,9 @@ export function buildTripCardModel(
     '',
     ritual === 'shells'
       ? 'Match the shells at the Monitoring Centre.'
-      : 'Paint the pathway at the Monitoring Centre.'
+      : ritual === 'walk'
+        ? 'Walk the quiet path at the Monitoring Centre.'
+        : 'Paint the pathway at the Monitoring Centre.'
   );
 
   return {

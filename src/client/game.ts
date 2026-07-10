@@ -1,5 +1,6 @@
 import { Boot } from './scenes/Boot';
 import { Hub } from './scenes/Hub';
+import { NatureWalkSession } from './scenes/NatureWalkSession';
 import { PaintSession } from './scenes/PaintSession';
 import { SessionReport } from './scenes/SessionReport';
 import { ShellSession } from './scenes/ShellSession';
@@ -17,7 +18,15 @@ const config: Phaser.Types.Core.GameConfig = {
     width: 1024,
     height: 768,
   },
-  scene: [Boot, Preloader, Hub, PaintSession, ShellSession, SessionReport],
+  scene: [
+    Boot,
+    Preloader,
+    Hub,
+    PaintSession,
+    ShellSession,
+    NatureWalkSession,
+    SessionReport,
+  ],
 };
 
 const StartGame = (parent: string) => {

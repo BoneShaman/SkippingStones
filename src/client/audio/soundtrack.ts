@@ -5,7 +5,7 @@ import type { Scene, Sound } from 'phaser';
  * Load in Preloader; unlock on first gesture; persists across scenes.
  */
 
-const KEY = 'cosy-chill';
+const KEY = 'cosy-chill-v2';
 let music: Sound.BaseSound | null = null;
 let wantedOn = true;
 

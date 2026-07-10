@@ -146,12 +146,24 @@ export class Hub extends Scene {
       )
       .setOrigin(0.5);
 
-    // Operator: enter a treatment room
+    // Operator: three treatment rooms
     makeButton(
       this,
-      width / 2 + 110,
+      width / 2 - 140,
       height * 0.5,
-      'Shell shore',
+      'Paint',
+      `#${pal.accent.toString(16).padStart(6, '0')}`,
+      () => {
+        playSoundtrack(this);
+        this.scene.start('PaintSession', { centre: this.centre });
+      }
+    );
+
+    makeButton(
+      this,
+      width / 2,
+      height * 0.5,
+      'Shells',
       `#${pal.path.toString(16).padStart(6, '0')}`,
       () => {
         playSoundtrack(this);
@@ -161,13 +173,13 @@ export class Hub extends Scene {
 
     makeButton(
       this,
-      width / 2 - 110,
+      width / 2 + 140,
       height * 0.5,
-      'Paint studio',
-      `#${pal.accent.toString(16).padStart(6, '0')}`,
+      'Nature walk',
+      `#${pal.soft.toString(16).padStart(6, '0')}`,
       () => {
         playSoundtrack(this);
-        this.scene.start('PaintSession', { centre: this.centre });
+        this.scene.start('NatureWalkSession', { centre: this.centre });
       }
     );
 

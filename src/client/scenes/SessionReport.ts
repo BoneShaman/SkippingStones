@@ -13,14 +13,14 @@ type ReportData = {
   centre: CentreState;
   report: TripReport;
   offline?: boolean;
-  ritual?: 'paint' | 'shells';
+  ritual?: 'paint' | 'shells' | 'walk';
 };
 
 export class SessionReport extends Scene {
   private centre!: CentreState;
   private report!: TripReport;
   private offline = false;
-  private ritual: 'paint' | 'shells' = 'paint';
+  private ritual: 'paint' | 'shells' | 'walk' = 'paint';
   private model!: TripCardModel;
 
   constructor() {
@@ -145,12 +145,9 @@ export class SessionReport extends Scene {
       this,
       width / 2 - 110,
       height * 0.86,
-      this.ritual === 'shells' ? 'Shells again' : 'Paint again',
+      againLabel(this.ritual),
       `#${pal.soft.toString(16).padStart(6, '0')}`,
-      () =>
-        this.scene.start(this.ritual === 'shells' ? 'ShellSession' : 'PaintSession', {
-          centre: this.centre,
-        })
+      () => this.scene.start(sceneForRitual(this.ritual), { centre: this.centre })
     ).setDepth(10);
 
     makeButton(
@@ -221,8 +218,20 @@ export class SessionReport extends Scene {
   }
 }
 
-function ritualLabel(ritual: 'paint' | 'shells'): string {
-  return ritual === 'shells'
-    ? 'Skipping Stones · Shell shore'
-    : 'Skipping Stones · Paint studio';
+function ritualLabel(ritual: 'paint' | 'shells' | 'walk'): string {
+  if (ritual === 'shells') return 'Skipping Stones · Shell shore';
+  if (ritual === 'walk') return 'Skipping Stones · Nature walk';
+  return 'Skipping Stones · Paint studio';
+}
+
+function againLabel(ritual: 'paint' | 'shells' | 'walk'): string {
+  if (ritual === 'shells') return 'Shells again';
+  if (ritual === 'walk') return 'Walk again';
+  return 'Paint again';
+}
+
+function sceneForRitual(ritual: 'paint' | 'shells' | 'walk'): string {
+  if (ritual === 'shells') return 'ShellSession';
+  if (ritual === 'walk') return 'NatureWalkSession';
+  return 'PaintSession';
 }
